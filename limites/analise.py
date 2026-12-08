@@ -61,8 +61,17 @@ def _num(v) -> str:
 
 def dominio(expr):
     """Domínio real de f (conjunto SymPy) ou None."""
-    d = _com_tempo(lambda: continuous_domain(expr, x, sp.S.Reals))
+    d = _com_tempo(lambda: _sem_pontas_invalidas(expr, continuous_domain(expr, x, sp.S.Reals)))
     return d if isinstance(d, sp.Set) else None
+
+
+def _sem_pontas_invalidas(expr, dom):
+    """Abre as pontas onde f estoura (o SymPy mantém, p. ex., 0^(-6))."""
+    partes = dom.args if isinstance(dom, sp.Union) else [dom]
+    pontas = {v for p in partes if isinstance(p, sp.Interval) for v in (p.start, p.end)
+              if v.is_finite and dom.contains(v) == sp.true}
+    ruins = [v for v in pontas if expr.subs(x, v).has(sp.zoo, sp.nan, sp.oo, -sp.oo)]
+    return dom - sp.FiniteSet(*ruins) if ruins else dom
 
 
 def imagem(expr, dom):
@@ -72,7 +81,24 @@ def imagem(expr, dom):
     r = _com_tempo(lambda: function_range(expr, x, dom))
     if not isinstance(r, sp.Set):
         r = _com_tempo(lambda: _imagem_monotona(expr, dom))
-    return r if isinstance(r, sp.Set) else None
+    if not isinstance(r, sp.Set):
+        return None
+    simples = _com_tempo(lambda: _simplificar(r))
+    return r if simples is None else simples
+
+
+def _simplificar(s):
+    """Simplifica os extremos de um conjunto (o SymPy devolve expressões enormes)."""
+    def valor(v):
+        return v if v.is_infinite else sp.sqrtdenest(sp.simplify(v))
+
+    if isinstance(s, sp.Union):
+        return sp.Union(*[_simplificar(p) for p in s.args])
+    if isinstance(s, sp.Interval):
+        return sp.Interval(valor(s.start), valor(s.end), s.left_open, s.right_open)
+    if isinstance(s, sp.FiniteSet):
+        return sp.FiniteSet(*[valor(v) for v in s])
+    return s
 
 
 def _imagem_monotona(expr, dom):

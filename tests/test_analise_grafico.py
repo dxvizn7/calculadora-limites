@@ -64,3 +64,21 @@ def test_grafico_ramo_com_assintota_continua_visivel():
     ax, _, _ = _plotar("(1 + 2/x)^(3x)", "inf")
     esquerdo = (1 - 2 / 20) ** (-60)            # f(-20)
     assert ax.get_ylim()[1] > esquerdo
+
+
+@pytest.mark.parametrize("f, dentro, fora", [
+    ("(1 + 2/x)^(3x)", [-3, 1], [-2, -1, 0]),
+    ("sqrt(x - 1)", [1, 2], [0]),               # ponta válida continua fechada
+])
+def test_dominio_nas_pontas(f, dentro, fora):
+    d = dominio(parse_funcao(f))
+    assert all(d.contains(v) == sp.true for v in dentro)
+    assert all(d.contains(v) == sp.false for v in fora)
+
+
+def test_imagem_racional_simplificada():
+    expr = parse_funcao("(3x^2 + 1)/(2x^2 - x)")
+    obtido = imagem(expr, dominio(expr))
+    r = 2 * sp.sqrt(7)
+    assert obtido == sp.Union(sp.Interval(-sp.oo, -4 - r), sp.Interval(-4 + r, sp.oo))
+    assert len(analisar(expr).imagem) < 60
