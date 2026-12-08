@@ -82,3 +82,46 @@ def test_imagem_racional_simplificada():
     r = 2 * sp.sqrt(7)
     assert obtido == sp.Union(sp.Interval(-sp.oo, -4 - r), sp.Interval(-4 + r, sp.oo))
     assert len(analisar(expr).imagem) < 60
+
+
+def _plotar_com_analise(f, a):
+    expr, ponto = parse_funcao(f), parse_ponto(a)
+    fig = Figure()
+    ax = fig.add_subplot(111)
+    plotar(fig, ax, expr, ponto, resolver(expr, ponto), analisar(expr))
+    return ax
+
+
+def _marcadores(ax, rotulo):
+    return [l for l in ax.lines if l.get_label() == rotulo]
+
+
+def test_sem_raizes_quando_solveset_da_vazio():
+    assert analisar(parse_funcao("3/(sqrt(1+3/x)+1)")).raizes == []
+
+
+def test_ponto_fora_do_dominio_nao_vira_raiz():
+    # numpy faz 3/0 = inf e 3/(inf+1) = 0: x = 0 parecia raiz, mas f(0) não existe
+    from limites.analise import raizes_numericas
+    expr = parse_funcao("3/(sqrt(1+3/x)+1)")
+    xs = np.linspace(-30, 30, 12001)
+    import sympy as _sp
+    f = _sp.lambdify(parse_funcao("x"), expr, modules="numpy")
+    with np.errstate(all="ignore"):
+        ys = np.asarray(f(xs), dtype=complex)
+    ys = np.where(np.abs(ys.imag) < 1e-12, ys.real, np.nan).astype(float)
+    assert raizes_numericas(expr, xs, ys) == []
+
+
+def test_grafico_marca_pontas_do_dominio():
+    ax = _plotar_com_analise("3/(sqrt(1+3/x)+1)", "inf")
+    assert not _marcadores(ax, "raízes (f = 0)")
+    fechadas = _marcadores(ax, "ponta do domínio (pertence)")
+    abertas = _marcadores(ax, "limite lateral (não pertence)")
+    assert len(fechadas) == 1 and len(abertas) == 1
+    assert fechadas[0].get_xydata().tolist() == [[-3.0, 3.0]]
+    assert abertas[0].get_xydata().tolist() == [[0.0, 0.0]]
+    assert abertas[0].get_markerfacecolor() == "none"
+    # a curva não passa por x = 0
+    xs, ys = (np.asarray(v, dtype=float) for v in ax.lines[0].get_data())
+    assert not np.any(np.isfinite(ys[np.abs(xs) < 1e-9]))

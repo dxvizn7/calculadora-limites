@@ -2,7 +2,7 @@
 import numpy as np
 import sympy as sp
 
-from .analise import raizes_numericas
+from .analise import no_dominio, raizes_numericas
 from .parser import x
 from .solver import Resultado, txt_ponto
 
@@ -95,13 +95,28 @@ def _marcar_raizes(ax, expr, xs, ys, y0, y1, analise):
                     bbox=dict(boxstyle="round,pad=0.2", fc=CORES["fundo"], ec=CORES["raiz"], lw=0.8))
 
 
+def _marcar_pontas(ax, pontas, xs, y0, y1, ac):
+    """Pontas do domínio: bolinha fechada se f(x) existe, aberta se é só o limite lateral."""
+    visiveis = [p for p in pontas or [] if xs.min() <= p.x <= xs.max() and y0 < p.y < y1
+                and not (ac is not None and abs(p.x - ac) < 1e-9)]   # (a, L) já tem marcador
+    for pertence, rotulo in ((True, "ponta do domínio (pertence)"),
+                             (False, "limite lateral (não pertence)")):
+        pts = [p for p in visiveis if p.pertence == pertence]
+        if pts:
+            ax.plot([p.x for p in pts], [p.y for p in pts], "o", ms=8, mew=2, ls="none",
+                    mec=CORES["curva"], mfc=CORES["curva"] if pertence else "none",
+                    zorder=6, label=rotulo)
+
+
 def plotar(fig, ax, expr, a, res: Resultado, analise=None):
     """Desenha f(x), as retas tracejadas x = a e y = L e o ponto (a, L)."""
     ax.clear()
     aplicar_estilo(fig, ax)
 
     xs, ys, ac = _amostrar(expr, a)
-    L = float(sp.N(res.numerico)) if res.numerico is not None else None
+    if analise is not None and analise.conjunto is not None:
+        ys[~no_dominio(xs, analise.conjunto)] = np.nan   # ex.: o numpy faz 3/0 = inf
+    L =float(sp.N(res.numerico)) if res.numerico is not None else None
 
     y0, y1 = _limites_y(_faixa(ys) if a.is_finite else _faixa_no_infinito(xs, ys, a), L)
     # quebra a curva em saltos/assíntotas para não ligar ramos diferentes
@@ -112,6 +127,7 @@ def plotar(fig, ax, expr, a, res: Resultado, analise=None):
 
     ax.plot(xs, ys, color=CORES["curva"], lw=2.2, label="f(x)")
     _marcar_raizes(ax, expr, xs, ys, y0, y1, analise)
+    _marcar_pontas(ax, analise.pontas if analise is not None else None, xs, y0, y1, ac)
 
     if ac is not None:
         ax.axvline(ac, ls="--", color=CORES["x_a"], lw=1.3, label=f"x → {txt_ponto(a)}")

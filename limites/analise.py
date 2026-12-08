@@ -156,6 +156,8 @@ def _valor_na_ponta(expr, ponta, aberta, lado):
 def raizes_exatas(expr) -> Optional[List[float]]:
     """Raízes reais quando o SymPy devolve um conjunto finito (senão None). Pode demorar."""
     exato = _com_tempo(lambda: sp.solveset(expr, x, sp.S.Reals), 4.0)
+    if exato == sp.S.EmptySet:      # SymPy provou que não há raiz
+        return []
     if not isinstance(exato, sp.FiniteSet):
         return None
     vals = []
@@ -176,7 +178,9 @@ def raizes_numericas(expr, xs, ys) -> List[float]:
         if not (ok[i] and ok[i + 1]):
             continue
         if ys[i] == 0:
-            achadas.append(float(xs[i]))
+            # o numpy faz 3/0 = inf e 3/(inf + 1) = 0: confirma que f(xᵢ) existe e vale 0
+            if _zero_de_verdade(expr, xs[i]):
+                achadas.append(float(xs[i]))
         elif ys[i] * ys[i + 1] < 0 and abs(xs[i + 1] - xs[i]) < 0.05:  # ignora saltos/assíntotas
             lo, hi = float(xs[i]), float(xs[i + 1])
             try:
@@ -195,13 +199,70 @@ def raizes_numericas(expr, xs, ys) -> List[float]:
     return achadas
 
 
+def _zero_de_verdade(expr, xi) -> bool:
+    """f(xᵢ) existe e vale 0. Confere cada pedaço da expressão, porque até o SymPy
+    faz 3/(zoo + 1) = 0 e "esconderia" a divisão por zero lá dentro."""
+    xi = sp.nsimplify(float(xi))
+    for sub in sp.preorder_traversal(expr):
+        v = sub.subs(x, xi)
+        if v.has(sp.zoo, sp.nan, sp.oo, -sp.oo) or v.is_extended_real is False:
+            return False
+    return expr.subs(x, xi).is_zero is True
+
+
+def no_dominio(xs, dom) -> np.ndarray:
+    """Máscara dos xs que pertencem ao domínio (tudo True se ele for desconhecido)."""
+    if dom is None:
+        return np.ones(xs.shape, dtype=bool)
+    partes = dom.args if isinstance(dom, sp.Union) else [dom]
+    if not all(isinstance(p, sp.Interval) for p in partes):
+        return np.ones(xs.shape, dtype=bool)
+    dentro = np.zeros(xs.shape, dtype=bool)
+    for p in partes:
+        a, b = float(p.start), float(p.end)
+        esq = xs > a if p.left_open else xs >= a
+        dir_ = xs < b if p.right_open else xs <= b
+        dentro |= esq & dir_
+    return dentro
+
+
+@dataclass
+class Ponta:
+    """Ponta finita de um intervalo do domínio e o valor de f ali (ou o limite lateral)."""
+    x: float
+    y: float
+    pertence: bool      # True: f(x) existe (bolinha fechada); False: só o limite (aberta)
+
+
+def pontas_do_dominio(expr, dom) -> List[Ponta]:
+    """Pontas finitas do domínio onde f (ou seu limite lateral) dá um número real."""
+    if dom is None:
+        return []
+    partes = dom.args if isinstance(dom, sp.Union) else [dom]
+    if not all(isinstance(p, sp.Interval) for p in partes):
+        return []
+    pontas = []
+    for p in partes:
+        for ponta, aberta, lado in ((p.start, p.left_open, "+"), (p.end, p.right_open, "-")):
+            if not ponta.is_finite:
+                continue
+            v = _com_tempo(lambda: _valor_na_ponta(expr, ponta, aberta, lado), 3.0)
+            if v is None or not v[0].is_finite:
+                continue
+            pontas.append(Ponta(float(ponta), float(sp.N(v[0])), not v[1]))
+    return pontas
+
+
 @dataclass
 class Analise:
     dominio: str
     imagem: str
     raizes: Optional[List[float]]    # None -> usar busca numérica na janela do gráfico
+    conjunto: Optional[sp.Set] = None    # domínio como conjunto SymPy (para o gráfico)
+    pontas: Optional[List[Ponta]] = None
 
 
 def analisar(expr) -> Analise:
     dom = dominio(expr)
-    return Analise(txt_conjunto(dom), txt_conjunto(imagem(expr, dom)), raizes_exatas(expr))
+    return Analise(txt_conjunto(dom), txt_conjunto(imagem(expr, dom)), raizes_exatas(expr),
+                   dom, pontas_do_dominio(expr, dom))
