@@ -35,7 +35,7 @@ def _amostrar(expr, a):
         xs = xs[np.abs(xs - ac) > 1e-9]
     else:
         ac = None
-        xs = np.linspace(1, 60, 4000) if a == sp.oo else np.linspace(-60, -1, 4000)
+        xs = np.linspace(-30, 30, 12001)    # os dois lados, para ver todos os ramos
 
     with np.errstate(all="ignore"):
         ys = f(xs)
@@ -47,12 +47,30 @@ def _amostrar(expr, a):
     return xs, ys, ac
 
 
-def _limites_y(ys, L):
+def _faixa(ys):
     validos = ys[np.isfinite(ys)]
-    if validos.size == 0:
-        lo, hi = -1.0, 1.0
-    else:
-        lo, hi = np.percentile(validos, [3, 97])
+    return np.percentile(validos, [3, 97]) if validos.size else None
+
+
+def _faixa_no_infinito(xs, ys, a):
+    """Faixa de y nos dois lados; se a curva explodir, enquadra só o lado de x → a."""
+    lado = xs > 0 if a == sp.oo else xs < 0
+    principal = _faixa(ys[lado])
+    validos = ys[np.isfinite(ys)]
+    if principal is None or validos.size == 0:
+        return _faixa(ys)
+    teto = max(1.0, *np.abs(principal))
+    if np.abs(validos).max() > 10 * teto:
+        # inclui ao menos o trecho distante do outro ramo, se ele couber na escala
+        longe = ys[~lado & (np.abs(xs) >= 10) & np.isfinite(ys)]
+        if longe.size and np.abs(longe).max() <= 3 * teto:
+            return min(principal[0], longe.min()), max(principal[1], longe.max())
+        return principal
+    return validos.min(), validos.max()
+
+
+def _limites_y(faixa, L):
+    lo, hi = faixa if faixa is not None else (-1.0, 1.0)
     if L is not None:
         lo, hi = min(lo, L), max(hi, L)
     if hi - lo < 1e-9:
@@ -85,7 +103,7 @@ def plotar(fig, ax, expr, a, res: Resultado, analise=None):
     xs, ys, ac = _amostrar(expr, a)
     L = float(sp.N(res.numerico)) if res.numerico is not None else None
 
-    y0, y1 = _limites_y(ys, L)
+    y0, y1 = _limites_y(_faixa(ys) if a.is_finite else _faixa_no_infinito(xs, ys, a), L)
     # quebra a curva em saltos/assíntotas para não ligar ramos diferentes
     salto = np.abs(np.diff(ys)) > (y1 - y0)
     ys[1:][salto] = np.nan

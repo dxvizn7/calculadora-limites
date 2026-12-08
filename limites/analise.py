@@ -70,7 +70,61 @@ def imagem(expr, dom):
     if dom is None:
         return None
     r = _com_tempo(lambda: function_range(expr, x, dom))
+    if not isinstance(r, sp.Set):
+        r = _com_tempo(lambda: _imagem_monotona(expr, dom))
     return r if isinstance(r, sp.Set) else None
+
+
+def _imagem_monotona(expr, dom):
+    """Plano B: se f só cresce ou só decresce em cada intervalo do domínio,
+    a imagem vai do valor (ou limite) numa ponta ao da outra. Senão, None.
+    A monotonia é conferida por amostragem de f', até 1000 unidades da ponta.
+    """
+    partes = dom.args if isinstance(dom, sp.Union) else [dom]
+    if not all(isinstance(p, sp.Interval) for p in partes):
+        return None
+    derivada = sp.lambdify(x, sp.diff(expr, x), modules="numpy")
+    imagens = []
+    for p in partes:
+        with np.errstate(all="ignore"):
+            d = np.asarray(derivada(_pontos_internos(p)), dtype=float)
+        d = np.broadcast_to(d, (_AMOSTRAS,))
+        if not np.all(np.isfinite(d)) or not (np.all(d > 0) or np.all(d < 0)):
+            return None
+        ini, ini_aberto = _valor_na_ponta(expr, p.start, p.left_open, "+")
+        fim, fim_aberto = _valor_na_ponta(expr, p.end, p.right_open, "-")
+        if d[0] < 0:
+            ini, ini_aberto, fim, fim_aberto = fim, fim_aberto, ini, ini_aberto
+        imagens.append(sp.Interval(ini, fim, ini_aberto, fim_aberto))
+    return sp.Union(*imagens)
+
+
+_AMOSTRAS = 400
+
+
+def _pontos_internos(p):
+    """Pontos dentro do intervalo, mais densos perto das pontas."""
+    t = np.linspace(0, 1, _AMOSTRAS + 2)[1:-1]
+    if p.start.is_finite and p.end.is_finite:
+        a, b = float(p.start), float(p.end)
+        return a + (b - a) * (1 - np.cos(np.pi * t)) / 2
+    distancia = np.logspace(-6, 3, _AMOSTRAS)
+    if p.start.is_finite:
+        return float(p.start) + distancia
+    if p.end.is_finite:
+        return float(p.end) - distancia[::-1]
+    return np.concatenate([-distancia[::-2], distancia[::2]])
+
+
+def _valor_na_ponta(expr, ponta, aberta, lado):
+    """(valor, aberto?) de f numa ponta: substituição se ela pertence ao domínio, senão limite."""
+    if aberta or ponta.is_infinite:
+        v, aberta = sp.limit(expr, x, ponta, lado), True
+    else:
+        v = sp.sqrtdenest(sp.simplify(expr.subs(x, ponta)))
+    if v.is_extended_real is not True:
+        raise ValueError("ponta sem valor real")
+    return v, aberta
 
 
 def raizes_exatas(expr) -> Optional[List[float]]:
