@@ -64,6 +64,21 @@ def test_parse_ponto(texto, esperado):
     assert parse_ponto(texto) == esperado
 
 
+@pytest.mark.parametrize("texto", [
+    "oo", "inf", "Inf", "INF", "infty", "infinity", "Infinity", "infinito", "Infinito", "∞",
+])
+@pytest.mark.parametrize("sinal, esperado", [
+    ("", sp.oo), ("+", sp.oo), ("+ ", sp.oo), ("mais ", sp.oo),
+    ("-", -sp.oo), ("- ", -sp.oo), ("−", -sp.oo), ("–", -sp.oo), ("menos ", -sp.oo),
+])
+def test_parse_ponto_infinito(sinal, texto, esperado):
+    assert parse_ponto(sinal + texto) == esperado
+
+
+def test_parse_ponto_menos_tipografico_em_numero():
+    assert parse_ponto("−2") == -2
+
+
 @pytest.mark.parametrize("texto", ["f(x) = x^2", "f(x)=x^2", "y = x^2", "x^2"])
 def test_parse_aceita_prefixo(texto):
     assert parse_funcao(texto) == parse_funcao("x**2")

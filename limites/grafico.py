@@ -2,6 +2,7 @@
 import numpy as np
 import sympy as sp
 
+from .analise import raizes_numericas
 from .parser import x
 from .solver import Resultado, txt_ponto
 
@@ -14,6 +15,7 @@ CORES = {
     "x_a": "#f39c12",
     "y_L": "#2ecc71",
     "ponto": "#e74c3c",
+    "raiz": "#f1c40f",
 }
 
 
@@ -59,7 +61,23 @@ def _limites_y(ys, L):
     return lo - m, hi + m
 
 
-def plotar(fig, ax, expr, a, res: Resultado):
+def _marcar_raizes(ax, expr, xs, ys, y0, y1, analise):
+    """Marca as raízes (f(x) = 0) visíveis com o valor de x escrito ao lado."""
+    if analise is not None and analise.raizes is not None:
+        raizes = [r for r in analise.raizes if xs.min() <= r <= xs.max()]
+    else:
+        raizes = raizes_numericas(expr, xs, ys)
+    if not raizes or not (y0 < 0 < y1):
+        return
+    ax.plot(raizes, [0] * len(raizes), "D", ms=8, mfc=CORES["raiz"], mec="#ffffff", mew=1,
+            zorder=6, ls="none", label="raízes (f = 0)")
+    for r in raizes:
+        ax.annotate(f"x = {r:.4g}", xy=(r, 0), xytext=(0, 12), textcoords="offset points",
+                    ha="center", color=CORES["raiz"], fontsize=9, fontweight="bold",
+                    bbox=dict(boxstyle="round,pad=0.2", fc=CORES["fundo"], ec=CORES["raiz"], lw=0.8))
+
+
+def plotar(fig, ax, expr, a, res: Resultado, analise=None):
     """Desenha f(x), as retas tracejadas x = a e y = L e o ponto (a, L)."""
     ax.clear()
     aplicar_estilo(fig, ax)
@@ -75,6 +93,7 @@ def plotar(fig, ax, expr, a, res: Resultado):
         ys[np.argmin(np.abs(xs - ac))] = np.nan
 
     ax.plot(xs, ys, color=CORES["curva"], lw=2.2, label="f(x)")
+    _marcar_raizes(ax, expr, xs, ys, y0, y1, analise)
 
     if ac is not None:
         ax.axvline(ac, ls="--", color=CORES["x_a"], lw=1.3, label=f"x → {txt_ponto(a)}")

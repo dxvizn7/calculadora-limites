@@ -44,16 +44,24 @@ def parse_funcao(texto: str) -> sp.Expr:
     return expr
 
 
+INFINITO = re.compile(r"(\+|-|mais|menos)?(?:oo|∞|inf(?:ty|inity|inito)?)", re.IGNORECASE)
+
+
 def parse_ponto(texto: str) -> sp.Expr:
-    """Converte o ponto a. Aceita números, frações, pi, 'oo', '-oo', '+oo', 'inf', '∞'."""
-    t = (texto or "").strip().replace(" ", "").replace("∞", "oo").replace("inf", "oo")
+    """Converte o ponto a. Aceita números, frações, pi e infinito.
+
+    Infinito: oo, ∞, inf, infty, infinity ou infinito (maiúsculas ou minúsculas),
+    com sinal opcional: +, -, 'mais' ou 'menos'.
+    """
+    # espaços fora; os traços tipográficos (− e –) viram o hífen comum
+    t = "".join((texto or "").split()).replace("−", "-").replace("–", "-")
     if not t:
         raise ValueError("Digite o ponto a (número, oo ou -oo).")
-    if t in ("oo", "+oo"):
-        return sp.oo
-    if t == "-oo":
-        return -sp.oo
-    a = parse_expr(t, local_dict=LOCALS, transformations=TRANSFORMS)
+    infinito = INFINITO.fullmatch(t)
+    if infinito:
+        sinal = (infinito.group(1) or "").lower()
+        return -sp.oo if sinal in ("-", "menos") else sp.oo
+    a = parse_expr(t.replace("∞", "oo"), local_dict=LOCALS, transformations=TRANSFORMS)
     if a.free_symbols:
         raise ValueError("O ponto a não pode conter x.")
     a = sp.simplify(a)

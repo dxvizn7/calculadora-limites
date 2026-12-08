@@ -6,6 +6,7 @@ import customtkinter as ctk
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
 
+from limites.analise import analisar
 from limites import parse_funcao, parse_ponto, resolver
 from limites.grafico import aplicar_estilo, plotar
 from limites.solver import txt_ponto
@@ -108,7 +109,12 @@ class App(ctk.CTk):
         self.lbl_res.pack(anchor="w", padx=16, pady=(10, 0))
         self.lbl_met = ctk.CTkLabel(f, text="Digite a função e o ponto, depois clique em Calcular.",
                                     text_color="gray70")
-        self.lbl_met.pack(anchor="w", padx=16, pady=(0, 10))
+        self.lbl_met.pack(anchor="w", padx=16, pady=(0, 2))
+        fonte = ctk.CTkFont(size=14)
+        self.lbl_dom = ctk.CTkLabel(f, text="Domínio: —", font=fonte, text_color="#5dade2")
+        self.lbl_dom.pack(anchor="w", padx=16)
+        self.lbl_img = ctk.CTkLabel(f, text="Imagem: —", font=fonte, text_color="#2ecc71")
+        self.lbl_img.pack(anchor="w", padx=16, pady=(0, 10))
 
     # ------------------------------------------------------------------ ações
     def _carregar_exemplo(self, escolha):
@@ -135,7 +141,8 @@ class App(ctk.CTk):
         def trabalho():  # SymPy fora da thread da interface para a janela não travar
             try:
                 res = resolver(expr, a, d)
-                self.after(0, lambda: self._mostrar(expr, a, res))
+                an = analisar(expr)
+                self.after(0, lambda: self._mostrar(expr, a, res, an))
             except Exception as exc:
                 self.after(0, lambda e=exc: self._erro(e))
 
@@ -146,7 +153,7 @@ class App(ctk.CTk):
         self.lbl_met.configure(text="")
         messagebox.showerror("Erro", f"Não foi possível calcular:\n{exc}")
 
-    def _mostrar(self, expr, a, res):
+    def _mostrar(self, expr, a, res, an):
         self.btn.configure(state="normal", text="Calcular")
 
         self.txt.delete("1.0", "end")
@@ -156,9 +163,11 @@ class App(ctk.CTk):
 
         self.lbl_res.configure(text=f"lim x→{txt_ponto(a)} f(x) = {res.texto}")
         self.lbl_met.configure(text=f"Método: {res.metodo}")
+        self.lbl_dom.configure(text=f"Domínio: {an.dominio}")
+        self.lbl_img.configure(text=f"Imagem: {an.imagem}")
 
         try:
-            plotar(self.fig, self.ax, expr, a, res)
+            plotar(self.fig, self.ax, expr, a, res, an)
         except Exception as exc:
             self.ax.clear()
             aplicar_estilo(self.fig, self.ax)
